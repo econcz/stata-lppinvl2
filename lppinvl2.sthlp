@@ -343,11 +343,14 @@ The same estimator is available in Python
 ({browse "https://pypi.org/project/pylppinv/":pylppinv}), R
 ({browse "https://cran.r-project.org/package=rlppinv":rlppinv}), Julia
 ({browse "https://github.com/econcz/LPPinv.jl":LPPinv.jl}, a port of rlppinv)
-and MATLAB ({browse "https://github.com/econcz/mlppinvl2":mlppinvl2}), whose
-Julia and MATLAB ports follow the CLSP 5.0 methodology; their READMEs contain
-similar examples with their output (examples with random data differ by the
-random-number generator). The Python and R packages solve Step 2 for any {it:α}
-∈ [0, 1].
+and MATLAB ({browse "https://github.com/econcz/mlppinvl2":mlppinvl2}, without
+toolboxes, also in GNU Octave 11). The MATLAB package is also on
+{browse "https://www.mathworks.com/matlabcentral/fileexchange/185409-mlppinvl2":MATLAB Central File Exchange}
+and, as {cmd:matlab-mlppinvl2}, in the conda channel {cmd:ilyabolotov}. Like
+this command, the Julia and MATLAB ports follow the CLSP 5.1 methodology; their
+READMEs contain similar examples with their output (examples with random data
+differ by the random-number generator). The Python and R packages solve Step 2
+for any {it:α} ∈ [0, 1].
 
 {pstd}
 For reproducibility across platforms, all CLSP implementations compute the
