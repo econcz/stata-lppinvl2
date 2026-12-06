@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 2.0.0  27nov2026}{...}
+{* *! version 2.1.0  05dec2026}{...}
 {viewerjumpto "Syntax" "lppinvl2##syntax"}{...}
 {viewerjumpto "Description" "lppinvl2##description"}{...}
 {viewerjumpto "Methods" "lppinvl2##methods"}{...}
@@ -24,7 +24,7 @@ norm (i.e. the special case {it:α} = 1, in Mata)
 {helpb clspl2}: Convex Least Squares Programming (CLSP) is a modular two-step
 estimator for solving underdetermined, ill-posed or structurally constrained
 least-squares problems, based on the L2 norm (i.e. implementing the
-{bf:alpha = 1} special case), version {bf:2.0.0} or later.
+{bf:alpha = 1} special case), version {bf:2.1.0} or later.
 
 {marker syntax}{...}
 {title:Syntax}
@@ -72,22 +72,24 @@ least-squares problems, based on the L2 norm (i.e. implementing the
 {syntab:Prior information}
 {synopt :{opth lower:bound(numlist)}}Lower bounds on the variables: one value
         for all variables or one value per variable. A missing value ({bf:.}
-        or {bf:.a-z}) denotes an unbounded side ({bf:-∞}, or {bf:0} under
+        or {bf:.a}{hline 1}{bf:.z}) denotes an unbounded side ({bf:−∞}, or
+        {bf:0} under
         {bf:nonneg}). The bounds are enforced exactly in both steps. Under
         {bf:nonneg}, negative values in
-        {bf:lowerbound({help numlist:{it:numlist}})} produce an
-        error.{p_end}
+        {bf:lowerbound({help numlist:{it:numlist}})} produce an error. A
+        number too large for a double (e.g. {bf:1e400}) is read by Stata as
+        a missing value, i.e. an unbounded side.{p_end}
 {synopt :{opth upper:bound(numlist)}}Upper bounds on the variables, specified
-        as in {bf:lowerbound()} (a missing value denotes {bf:∞}). Under
+        as in {bf:lowerbound()} (a missing value denotes {bf:+∞}). Under
         {bf:nonneg}, negative values in
         {bf:upperbound({help numlist:{it:numlist}})} produce an
         error.{p_end}
 {synopt :{opth replace:value(numlist)}}Replacement value (a real number or a
-        missing value {bf:.} or {bf:.a-z}) for every element of {cmd:e(x)}
-        that violates its bounds by more than
-        {bf:tolerance({help real:{it:real}})}, a safeguard, since the bounds
-        are enforced exactly; {cmd:e(z)} is not changed (default {bf:.}).
-        Mutually exclusive with {bf:keepestimates}.{p_end}
+        missing value {bf:.} or {bf:.a}{hline 1}{bf:.z}) for every element of
+        {cmd:e(x)} that violates its bounds by more than {bf:tolerance({help
+        real:{it:real}})}, a safeguard, since the bounds are enforced exactly;
+        {cmd:e(z)} is not changed (default {bf:.}). Mutually exclusive with
+        {bf:keepestimates}.{p_end}
 {synopt :{opt keep:estimates}}Do not replace any element of
         {cmd:e(x)}.{p_end}
 {synopt :{opt noslacks:ign}}Do not require the slacks of the inequality rows to
@@ -115,7 +117,8 @@ least-squares problems, based on the L2 norm (i.e. implementing the
         equals {bf:tolerance({help real:{it:real}})}; a number in (0, 1) is
         the cutoff itself (default {bf:0}).{p_end}
 {synopt :{opth tol:erance(real)}}Tolerance of the estimator: the bounded least
-        squares of Step 1, the verification of Step 2 and the bound check of
+        squares of Step 1 and the verification of Step 2 (both in the terms
+        of each row and the size of each variable) and the bound check of
         {bf:replacevalue()}. If {bf:-1}, the
         {it:square root of machine epsilon} is applied; otherwise, a number
         in (0, 1) (default {bf:-1}).{p_end}
@@ -223,18 +226,31 @@ exactly.{p_end}
 2. {bf:Step 2} keeps the fit {bf:w}* = {bf:A}ₖ{bf:ẑ} and selects the solution
 closest to {bf:ẑ}₀ in the L2 norm:
 {bf:z}* = argmin ‖{bf:z} − {bf:ẑ}₀‖₂² subject to {bf:A}ₖ{bf:z} = {bf:w}*,
-{bf:l} ≤ {bf:z} ≤ {bf:u}. For {bf:Z} = {bf:I}, this is the minimum-norm
-point ({bf:x}, {bf:s}) among the (bounded) least-squares solutions. The
-solution is computed exactly in Mata (the clipped anchor if it is feasible, a
-dual semismooth Newton method otherwise) and verified; if the verification
-fails, {bf:z} = {bf:ẑ} is returned with a note.{p_end}
+{bf:l} ≤ {bf:x} ≤ {bf:u}, {bf:s} ≥ 0. For {bf:Z} = {bf:I}, this is the
+minimum-norm point ({bf:x}, {bf:s}) among the (bounded) least-squares solutions.
+The solution is computed in Mata: the clipped anchor if it is feasible, else a
+dual semismooth Newton method in the correction from {bf:ẑ}, whose solution is
+polished on its active set and, with a diagonal {bf:Z}, to the exact minimizer
+({cmd:e(polish)}). It is verified, every row in its own terms and every variable
+in its own size; if the verification fails, {bf:z} = {bf:ẑ}, which meets every
+row, is returned with a note.{p_end}
+
+{pstd}
+{bf:Componentwise tolerances.} As in {bf:pylppinv} 5.1.0, every row and
+variable is judged in its own terms, so that small variables next to large
+ones are not set to their bounds and small rows are met in their own terms.
+Blocks of rows with no variable in common are solved apart when their scales
+differ by more than 10⁶, and a note reports a connected block whose rows
+differ in scale by more than 10¹², the supported range (see
+{help clspl2##methods:Methods in clspl2}).{p_end}
 
 {pstd}
 {bf:Fit and diagnostics.} {it:ρ} = ‖{bf:b} − {bf:w}*‖₂ ({cmd:e(rho)}) is the
 residual of the {it:retained} system {bf:A}ₖ under the bounds, and
 {cmd:e(residual)} = ‖{bf:b} − {bf:A}{bf:z}‖₂ that of the returned estimate on
 the {it:original} {bf:A}; they agree up to rounding unless singular values
-were discarded. {it:ρ} = 0 means feasibility
+were discarded (both norms are computed without overflow or underflow).
+{it:ρ} = 0 means feasibility
 within the numerical rank, not exactness, and {it:ρ} > 0 means that the
 constraints are infeasible (within this rank) and that {bf:z} is a
 least-squares compromise. The condition numbers ({cmd:e(kappaC)},
@@ -318,33 +334,37 @@ For the bootstrap or Monte Carlo t-test for the mean of the NRMSE:
 {pstd}
 For a Python-based Stata alternative, which solves Step 2 for any
 {it:α} ∈ [0, 1], consult {helpb lppinv}. For {it:α} = 1, both commands give
-the same results (up to the solver accuracy of {helpb lppinv}).
+the same estimates (up to the solver accuracy of {helpb lppinv}); the
+samples of {cmd:estat ttest} differ, since Stata's random numbers differ
+from those of NumPy.
 
 {pstd}
 The same estimator is available in Python
 ({browse "https://pypi.org/project/pylppinv/":pylppinv}), R
 ({browse "https://cran.r-project.org/package=rlppinv":rlppinv}), Julia
 ({browse "https://github.com/econcz/LPPinv.jl":LPPinv.jl}, a port of rlppinv)
-and MATLAB ({browse "https://github.com/econcz/mlppinvl2":mlppinvl2}); their
-READMEs contain the same examples with their output. The Python and R
-packages solve Step 2 for any {it:α} ∈ [0, 1].
+and MATLAB ({browse "https://github.com/econcz/mlppinvl2":mlppinvl2}), whose
+Julia and MATLAB ports follow the CLSP 5.0 methodology; their READMEs contain
+similar examples with their output (examples with random data differ by the
+random-number generator). The Python and R packages solve Step 2 for any {it:α}
+∈ [0, 1].
 
 {pstd}
-To ensure cross-platform reproducibility, all CLSP implementations use a
-{bf:modified condition number function} based on singular values, with a
-relative cutoff equal to {bf:condtolerance * the largest singular value}.
+For reproducibility across platforms, all CLSP implementations compute the
+condition numbers from the singular values above the relative cutoff
+{cmd:condtolerance()}·{it:σ}ₘₐₓ.
 
 {pstd}
-{cmd:e(seed)} is stored with three significant digits (e.g. {bf:1.23e+08}),
-and {cmd:estat ttest} without {cmd:seed()} reads it back, so that the
-default seed of a later call is effectively 123000000. Specify {cmd:seed()}
-for a reproducible sample.
+Stata reads a number too large for a double (e.g. {bf:1e400}) in
+{cmd:lowerbound()} or {cmd:upperbound()} as a missing value, so that such a
+bound is an unbounded side; {bf:pylppinv} 5.1.0 rejects a Python integer
+without a float value ({cmd:10**400}) with an error ("bounds must be numbers
+within the float range."), which has no counterpart in {cmd:lppinvl2}.
 
 {marker examples}{...}
 {title:Examples}
 
-        * LPRLS/QPRLS, based on an underdetermined and potentially infeasible
-        * problem
+        * LPRLS/QPRLS, based on an underdetermined problem with x >= 0
         {cmd:. clear}
         {cmd:. local seed = 123456789}
         {cmd:. set   seed  `seed'}
@@ -358,13 +378,13 @@ for a reproducible sample.
         {cmd:. mata: st_matrix("b_ub", b_ub)}
         {cmd:. mata: b_eq = rnormal(25,   1, 0, 1)}
         {cmd:. mata: st_matrix("b_eq", b_eq)}
-        {cmd:. quiet lppinvl2 free, aub(A_ub) aeq(A_eq) bub(b_ub) }{...}
+        {cmd:. quiet lppinvl2 nonneg, aub(A_ub) aeq(A_eq) bub(b_ub) }{...}
 {cmd:beq(b_eq) r(1)}
 
         * results
-        {cmd:. display "x hat (x_M hat):"}
+        {cmd:. display "x hat:"}
         {cmd:. matlist e(x), format(%9.4f)}
-        {cmd:. estat ttest, samplesize(30) seed(`seed') distribution(normal)}
+        {cmd:. estat ttest, samplesize(30) seed(`seed')}
 
         * LPPinv vs. an LP solver: maximize x1 + 2 x2 subject to x1 + x2 <= 4,
         * x1 - x2 <= 1, x1 + 3 x2 <= 9, x >= 0 (the LP optimum is the vertex
@@ -440,7 +460,7 @@ for a reproducible sample.
         {cmd:. mata: st_matrix("b_eq", A_eq * runiform(40, 1))}
         {cmd:. quiet lppinvl2 nonneg, aub(A_ub) bub(b_ub) aeq(A_eq) beq(b_eq)}
         {cmd:. display "step1: " e(step1) ", final: " e(final_status) }{...}
-{cmd:", solver: " e(solver)}
+{cmd:", solver: " e(solver) ", polish: " e(polish)}
         {cmd:. display "rho = " %9.6f e(rho) ", residual = " %9.6f e(residual)}
         {cmd:. mata: printf("||zhat|| = %9.6f, ||z|| = %9.6f\n", }{...}
 {cmd:norm(st_matrix("e(zhat)")), norm(st_matrix("e(z)")))}
@@ -471,14 +491,16 @@ for a reproducible sample.
        {cmd:lppinvl2} always {bf:1} (stored for compatibility with
        {helpb lppinv}){p_end}
 {synopt:{cmd:e(rank)}}effective rank of {bf:A}{bf:Z} (the rank of
-       {bf:A}ₖ){p_end}
+       {bf:A}ₖ; of a model split into blocks, the sum over the
+       blocks){p_end}
 {synopt:{cmd:e(rho)}}smallest residual norm ‖{bf:b} − {bf:w}*‖₂ of the
        retained system {bf:A}ₖ under the bounds (missing with
        {bf:nofinal}){p_end}
 {synopt:{cmd:e(residual)}}residual norm ‖{bf:b} − {bf:A}{bf:z}‖₂ on the
        original {bf:A} (close to zero if the constraints are feasible and no
        singular value is discarded){p_end}
-{synopt:{cmd:e(kappaC)}}spectral condition number of [{bf:C}, {bf:S}]{p_end}
+{synopt:{cmd:e(kappaC)}}spectral condition number of [{bf:C}, {bf:S},
+{bf:0}]{p_end}
 {synopt:{cmd:e(kappaB)}}spectral condition number of {bf:B} = {bf:A}[{bf:C},
        {bf:S}, {bf:0}]⁺{p_end}
 {synopt:{cmd:e(kappaA)}}spectral condition number of {bf:A}{p_end}
@@ -497,10 +519,12 @@ for a reproducible sample.
 {synopt:{cmd:e(n_fixed)}}size of the final working set of Step 1 (the
        components of {bf:z} fixed at a bound; a free component can also end
        at a bound); not the number of binding bounds{p_end}
-{synopt:{cmd:e(kkt_error)}}KKT error of the bounded Step 1{p_end}
+{synopt:{cmd:e(kkt_error)}}KKT error of the bounded Step 1; on
+       convergence, each violation is at most its own tolerance{p_end}
 {synopt:{cmd:e(bound_error)}}largest bound violation of {bf:z}{p_end}
 {synopt:{cmd:e(eq_error)}}equality error ‖{bf:A}ₖ{bf:z} − {bf:w}*‖₂ of
-       Step 2 (missing with {bf:nofinal}){p_end}
+       Step 2, whose rows are verified in their own terms (missing with
+       {bf:nofinal}){p_end}
 
 {p2col 5 23 26 2: Macros}{p_end}
 {synopt:{cmd:e(cmdline)}}command as typed{p_end}
@@ -515,12 +539,14 @@ for a reproducible sample.
        {bf:skipped}){p_end}
 {synopt:{cmd:e(final_status)}}status of Step 2 ({bf:optimal},
        {bf:skipped} or {bf:fallback: }{it:reason}){p_end}
-{synopt:{cmd:e(solver)}}solver of Step 2 ({bf:dual Newton (Mata)} or
-       {bf:none (anchor feasible)}; empty with {bf:nofinal}){p_end}
-{synopt:{cmd:e(polish)}}{bf:n/a} (no polish step; empty with
-       {bf:nofinal}){p_end}
-{synopt:{cmd:e(seed)}}random seed of the t-test sample (three significant
-       digits){p_end}
+{synopt:{cmd:e(solver)}}solver of Step 2 ({bf:dual Newton (Mata)},
+       {bf:none (anchor feasible)} or {bf:none (no equality rows)}; empty
+       with {bf:nofinal}){p_end}
+{synopt:{cmd:e(polish)}}{bf:True} if the Step 2 solution was polished,
+       i.e. passed the checks of the exact solution, every row in its own
+       terms, {bf:False} otherwise (also for a feasible anchor, which is
+       already exact; empty with {bf:nofinal}){p_end}
+{synopt:{cmd:e(seed)}}random seed of the t-test sample{p_end}
 {synopt:{cmd:e(distribution)}}distribution of the simulated right-hand sides
        of the t-test{p_end}
 
@@ -625,8 +651,18 @@ and {cmd:e(final_status)} (Step 2: {it:optimal}, {it:fallback: <reason>} or
 
 {pstd}
 {cmd:lppinvl2} issues no notes of its own: they come from the Mata engine of
-{helpb clspl2}, i.e. from a bounded first step that did not converge or from a
-second step that fell back to {cmd:e(zhat)}; see
+{helpb clspl2}, i.e. from
+
+{phang2}{c -} a bounded first step that did not converge,{p_end}
+{phang2}{c -} a second step that fell back to {cmd:e(zhat)} or{p_end}
+{phang2}{c -} rows of a connected block of {bf:A} that differ in scale by
+more than 10¹² (the supported range): the small rows are met only to the
+rounding of the large ones, also when {cmd:e(final_status)} is {it:optimal}
+(check them, e.g. {bf:A}ₑ{bf:x} − {bf:b}ₑ, or measure the large and the small
+quantities in units closer to each other).{p_end}
+
+{pstd}
+See
 {help clspl2##warnings:Warnings and troubleshooting} in {helpb clspl2} for
 their meaning and remedies (e.g. {cmd:scale} for columns of very different
 magnitude, a larger {cmd:iterationlimit()} or {cmd:rcond()}).
@@ -651,11 +687,18 @@ so that the result depends on how the inequality rows are scaled (with
 {cmd:scale}, the selection is made in the scaled variables).{p_end}
 {phang}{c -} {bf:Numerical range.} All steps use {bf:A}ₖ, so that a singular
 value below the cutoff {cmd:rcond()} is treated as an exact zero, and {it:ρ}
-is the smallest residual only within the numerical range of {bf:A}.{p_end}
-{phang}{c -} {bf:Accuracy of Step 2.} The second step is solved exactly by a
-dual semismooth Newton method and verified (bounds, equality rows and
-objective); values near an active bound are exact up to rounding
-errors.{p_end}
+is the smallest residual only within the numerical range of {bf:A}. A
+feasible but ill-conditioned system can thus be returned with
+{it:ρ} > 0.{p_end}
+{phang}{c -} {bf:Accuracy of Step 2.} The second step is solved by a dual
+semismooth Newton method, polished and verified (bounds, equality rows and
+objective, every row in its own terms and every variable in its own size). A
+polished solution ({cmd:e(polish)} = {bf:True}) is exact up to rounding
+within the supported range of row scales.{p_end}
+{phang}{c -} {bf:Rows of very different scales.} Within a connected block of
+the canonical matrix, the rows are met to their own terms only while their
+scales differ by at most 10¹²; beyond that, a note is displayed, and small
+rows may be inaccurate although {cmd:e(final_status)} is {it:optimal}.{p_end}
 {phang}{c -} {bf:No model rows.} LPPinv has no model rows, so that
 {cmd:r()} > 1, the partial NRMSE and R² and {cmd:estat ttest, partial} have no
 effect or are not informative.{p_end}
@@ -665,6 +708,52 @@ that time and memory grow quickly with the number of variables (see
 {help clsp##limitations:clsp} for indicative timings).{p_end}
 
 {marker whatsnew}{...}
+{title:What's new in version 2.1.0}
+
+{pstd}
+Version 2.1.0 follows {bf:pylppinv} 5.1.0 (with {bf:pyclsp} 5.1.0) at
+{it:α} = 1 and requires {helpb clspl2} 2.1.0, which ports the CLSP 5.1
+methodology to Mata:
+
+{p 8 10 2}
+- componentwise tolerances: every row and variable is judged in its own
+terms, so that small variables next to large ones are no longer set to their
+bounds, and Step 2 checks every row of its result;{p_end}
+{p 8 10 2}
+- blocks of the canonical matrix with no variable in common are solved apart
+when their scales differ by more than 10⁶, and a new note reports a connected
+block whose rows differ in scale by more than 10¹², the supported
+range;{p_end}
+{p 8 10 2}
+- the solution of the dual Newton method of Step 2 is polished on its active
+set and, with a diagonal {bf:Z}, to the exact minimizer, as in {bf:pyclsp}
+5.1.0; {cmd:e(polish)} is {bf:True} or {bf:False} (it was {bf:n/a});{p_end}
+{p 8 10 2}
+- {it:ρ}, {cmd:e(residual)}, {cmd:e(eq_error)}, the NRMSE and the sensitivity
+bands are computed without overflow or underflow;{p_end}
+{p 8 10 2}
+- a bound too large for a double (e.g. {bf:1e400}), which {bf:pylppinv} 5.1.0
+rejects as a Python integer, is read by Stata as a missing value, i.e. an
+unbounded side; the help says so;{p_end}
+{p 8 10 2}
+- {cmd:lowerbound()}, {cmd:upperbound()} and {cmd:replacevalue()} keep the
+numbers as typed,
+at full double precision; read as a {it:numlist}, they were rounded to 13
+significant digits (a fixed bound of 1866501084.0716588 became
+1866501084.072, and another unknown of the same fit moved by 10⁻³);
+ranges such as {bf:0/5} are expanded as before;{p_end}
+{p 8 10 2}
+- results of an earlier fit are no longer kept in {cmd:e()}: after a reduced
+{helpb tmpinvl2} fit, {cmd:e(sweeps)}, {cmd:e(reduced)} and {cmd:e(model_i)}
+remained next to the results of {cmd:lppinvl2};{p_end}
+{p 8 10 2}
+- {cmd:e(seed)} is stored with all its digits (it had three, e.g.
+{bf:1.23e+08}, so that a later {cmd:estat ttest} without {cmd:seed()} used
+the seed 123000000 instead of 123456789);{p_end}
+{p 8 10 2}
+- an {cmd:lclspl2.mlib} older than 2.1.0 produces an error that names the
+library.{p_end}
+
 {title:What's new in version 2.0.0}
 
 {pstd}
@@ -685,7 +774,7 @@ it;{p_end}
 - new options {bf:noslacksign} and {bf:scale};{p_end}
 {p 8 10 2}
 - new stored results: {cmd:e(rank)}, {cmd:e(rho)}, {cmd:e(residual)},
-{cmd:e(zhat0)}, {cmd:e(x_lb)}, {cmd:e(x_ub)}, the statuses of both steps, and
+{cmd:e(zhat0)}, {cmd:e(x_lb)}, {cmd:e(x_ub)}, the statuses of both steps and
 the achieved errors;{p_end}
 {p 8 10 2}
 - an unknown option produces an error instead of being ignored,
@@ -715,4 +804,5 @@ Bolotov, I. (2026). LPPINVL2: Stata module providing Linear Programming via
 {p 8 8 2}
     Bolotov, I. (2025). CLSP: Linear Algebra Foundations of a Modular Two-Step
     Convex Optimization-Based Estimator for Ill-Posed Problems. Mathematics,
-    13, 3476. Available from {browse "https://doi.org/10.3390/math13213476"}.
+    13(21), 3476. Available from
+    {browse "https://doi.org/10.3390/math13213476"}.

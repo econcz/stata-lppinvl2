@@ -1,4 +1,4 @@
-*! version 2.0.0  27nov2026  I I Bolotov
+*! version 2.1.0  05dec2026  I I Bolotov
 program define lppinvl2, eclass byable(recall)
 	version 16.0
 	/*
@@ -8,13 +8,13 @@ program define lppinvl2, eclass byable(recall)
 		(1) a pseudoinverse estimate of the canonical system, with the bounds
 		on the variables and the signs of the inequality slacks enforced by
 		bounded-variable least squares; (2) a verified Ridge-type correction
-		(α = 1) by the Mata engine of clspl2, as in pylppinv 5.0.0. LPPinv has
+		(α = 1) by the Mata engine of clspl2, as in pylppinv 5.1.0. LPPinv has
 		no objective function: for feasible constraints, it returns the
 		feasible point (x, s) of minimum norm, and for infeasible ones, a
 		least-squares compromise between the rows.
 
 		Author: Ilya Bolotov, MBA, Ph.D.
-		Date: 27 November 2026
+		Date: 5 December 2026
 	*/
 	tempname vars
 	// check for third-party packages from SSC
@@ -40,8 +40,8 @@ program define lppinvl2, eclass byable(recall)
 	syntax																	///
 	[anything] [if] [in], [													///
 		AUB(string) AEQ(string) BUB(string) BEQ(string)						///
-		LOWERbound(numlist miss) UPPERbound(numlist miss)					///
-		REPLACEvalue(numlist miss max=1) KEEPestimates noSLACKSign SCALE	///
+		LOWERbound(string) UPPERbound(string)								///
+		REPLACEvalue(string) KEEPestimates noSLACKSign SCALE				///
 		r(int 1) Z(name) RCOND(real 0) TOLerance(real -1)					///
 		ITERationlimit(int 0) noFINAL CONDTOLerance(real 1e-14) *			///
 	]
@@ -50,6 +50,10 @@ program define lppinvl2, eclass byable(recall)
 		di as err `"option `options' not allowed"'
 		exit 198
 	}
+	// bounds as typed, at full double precision
+	_fullnumlist lowerbound   `"`lowerbound'"'
+	_fullnumlist upperbound   `"`upperbound'"'
+	_fullnumlist replacevalue `"`replacevalue'"' 1
 	if           ustrregexm( `"`anything'"',       "^estat",     1)           {
 		_estat `=ustrregexrf(`"`anything'"',       "^estat", "", 1)', `options'
 		exit 0
@@ -192,6 +196,7 @@ program define lppinvl2, eclass byable(recall)
 		                    `iterationlimit' ? `iterationlimit' : .,         ///
 		                    "`final'" != "" ? 0 : 1, `condtolerance',        ///
 		                    "`scale'" != "")
+	eret clear                         // no results of an earlier fit
 	eret loc cmdline   lppinvl2 `0'
 	eret loc cmd       lppinvl2
 	eret loc estat_cmd lppinvl2 estat
@@ -205,7 +210,7 @@ program define lppinvl2, eclass byable(recall)
 end
 
 program define _estat
-	version 15.1
+	version 16.0
 	// assert last result
 	cap conf mat e(z)
 	if _rc {
@@ -218,16 +223,17 @@ program define _estat
 end
 
 * Mata library ************
-version 15.1
-cap mata: st_local("v", clspl2_version())
-if _rc {
-	di as err "lclspl2.mlib 2.0.0 or later not found; install clspl2 from "	///
+version 16.0
+cap mata: st_local("v", strofreal(strtoreal(tokens(subinstr(				///
+	clspl2_version(), ".", " "))) * (1e6 \ 1e3 \ 1) >= 2001000))
+if _rc | "`v'" != "1" {
+	di as err "lclspl2.mlib 2.1.0 or later not found; install clspl2 from " ///
 			  "SSC and type {bf:mata mlib index}"
 	exit 3499
 }
 
 * Mata code ***************
-version 15.1
+version 16.0
 
 loc RS        real scalar
 loc RV        real colvector
@@ -247,7 +253,7 @@ mata set matastrict on
 		--
 		CLSP = `CS' _lppinvl2(A_ub, b_ub, A_eq, b_eq, non_negative, ...)
 		                      -  -
-		The LPPinv estimator of pylppinv 5.0.0 on the CLSPL2 Mata class
+		The LPPinv estimator of pylppinv 5.1.0 on the CLSPL2 Mata class
 		(α = 1): [A_ub, I \ A_eq, 0]·(x; s) = (b_ub; b_eq) with s ≥ 0
 		(slack_sign) and the bounds on x (x ≥ 0 by default if non_negative)
 		enforced exactly in both steps. All rows are least-squares rows, met
@@ -351,4 +357,38 @@ mata set matastrict on
 	return(obj)
 }
 end
-* an extra line to even the total number
+
+program define _fullnumlist
+	version 16.0
+	/*
+		numlist at full double precision: syntax checks the list as before,
+		but its result keeps 13 significant digits, so each number is taken
+		as typed, written with 18 significant digits (%25.17e: %25.17g
+		dropped a digit, e.g. 1.2345678901234567e+19 became the next double)
+		and kept as typed if that does not give the same double; a token
+		that numlist expands (a range such as 0/5, or 1e400, a missing
+		value) is expanded alone
+	*/
+	args lname list max
+	if (`"`list'"' == "") exit
+	loc 0 `", `lname'(`list')"'
+	syntax , `lname'(numlist miss `=cond("`max'" != "", "max=`max'", "")')
+	loc out
+	foreach t of loc list {
+		if      ustrregexm("`t'", "^\.[a-z]?$") loc out `out' `t'
+		else if (real("`t'") < .)                                           {
+			loc v  = strtrim(string(real("`t'"), "%25.17e"))
+			if (real("`v'") != real("`t'")) loc v `t'
+			loc out `out' `v'
+		}
+		else                                                                {
+			cap numlist "`t'", miss
+			if _rc                                                          {
+				c_local `lname' ``lname''          // as numlist expands it
+				exit
+			}
+			loc out `out' `r(numlist)'
+		}
+	}
+	c_local `lname' `out'
+end
